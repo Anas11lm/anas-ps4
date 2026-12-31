@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   var HOST_URL = 'https://webkitty.arabpixel.net/';
+  var STORAGE_KEY = 'anas_ps4_fw';
   var matrix = {
     '11.00': { chain: 'CSSFontFace + Lapse / NetCtrl; Wobkot (Slopkit) + Lapse', note: 'The upstream matrix reports more than one chain for this firmware.' },
     '11.02': { chain: 'CSSFontFace + Lapse / NetCtrl; Wobkot (Slopkit) + Lapse', note: 'Use the host-selected chain for the exact firmware.' },
@@ -20,11 +21,38 @@
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', fn); }
     else { fn(); }
   }
+  function detectPS4Firmware() {
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    var match = /PlayStation 4[\s/]+([0-9]+\.[0-9]{2})/i.exec(ua);
+    return match ? match[1] : null;
+  }
+  function readSavedFirmware() {
+    try { return window.localStorage ? window.localStorage.getItem(STORAGE_KEY) : null; }
+    catch (e) { return null; }
+  }
+  function saveFirmware(version) {
+    try {
+      if (window.localStorage && version) { window.localStorage.setItem(STORAGE_KEY, version); }
+    } catch (e) {}
+  }
   ready(function () {
     var select = document.getElementById('host-firmware');
     var result = document.getElementById('host-launch-result');
     var button = document.getElementById('host-launch-button');
+    var status = document.getElementById('host-detect-status');
     if (!select || !result || !button) { return; }
+
+    function setDetectStatus(text, tone) {
+      if (!status) { return; }
+      if (!text) {
+        status.textContent = '';
+        status.className = 'detect-badge is-hidden';
+        return;
+      }
+      status.textContent = text;
+      status.className = 'detect-badge ' + (tone ? 'detect-badge-' + tone : 'detect-badge-info');
+    }
+
     function update() {
       var version = select.value;
       var info = matrix[version];
@@ -53,15 +81,41 @@
       button.setAttribute('aria-disabled', 'false');
       button.setAttribute('href', HOST_URL);
     }
-    select.addEventListener('change', update);
+
+    select.addEventListener('change', function () {
+      if (select.value) { saveFirmware(select.value); }
+      setDetectStatus('', '');
+      update();
+    });
     button.addEventListener('click', function (event) {
       if (button.getAttribute('aria-disabled') === 'true' || !matrix[select.value]) {
         event.preventDefault();
         select.focus();
       }
     });
+
     var query = /(?:\?|&)fw=([0-9.]+)/.exec(window.location.search || '');
-    if (query && matrix[query[1]]) { select.value = query[1]; }
+    var detected = detectPS4Firmware();
+    if (query && matrix[query[1]]) {
+      select.value = query[1];
+      setDetectStatus('Pre-selected from link: firmware ' + query[1], 'info');
+    } else if (detected) {
+      if (matrix[detected]) {
+        select.value = detected;
+        saveFirmware(detected);
+        setDetectStatus('Auto-detected from PS4 browser: ' + detected + ' — verify in System Information', 'ok');
+      } else {
+        setDetectStatus('Detected PS4 firmware ' + detected + ' (outside the 11.00–14.00 list)', 'warn');
+      }
+    } else {
+      var saved = readSavedFirmware();
+      if (saved && matrix[saved]) {
+        select.value = saved;
+        setDetectStatus('Restored last selected firmware: ' + saved, 'info');
+      } else {
+        setDetectStatus('PS4 auto-detect runs automatically when opened on your console browser.', 'info');
+      }
+    }
     update();
   });
 }());

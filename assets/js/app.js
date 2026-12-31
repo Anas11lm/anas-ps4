@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  var STORAGE_KEY = 'anas_ps4_fw';
   var firmwareInfo = {
     '11.00': {title:'Browser chains are listed for 11.00',status:'UPSTREAM MATRIX: SUPPORTED',tone:'verified',body:'WebKitty lists CSSFontFace with Lapse/NetCtrl and Wobkot (Slopkit) with Lapse for this firmware. PPPwn is a separate route documented through 11.00 only.',links:[['Open WebKitty host','https://webkitty.arabpixel.net/'],['WebKitty source and firmware matrix','https://github.com/ArabPixel/WebKitty'],['PPPwn source (separate method)','https://github.com/TheOfficialFloW/PPPwn']]},
     '11.02': {title:'CSSFontFace / Wobkot browser chains are listed',status:'UPSTREAM MATRIX: SUPPORTED',tone:'verified',body:'The WebKitty matrix lists CSSFontFace with Lapse/NetCtrl and Wobkot (Slopkit) with Lapse. PPPwn is not the method for 11.02.',links:[['Open WebKitty host','https://webkitty.arabpixel.net/'],['WebKitty source and firmware matrix','https://github.com/ArabPixel/WebKitty']]},
@@ -21,12 +22,26 @@
     else { fn(); }
   }
   function setText(el, value) { if (el) { el.textContent = value; } }
+  function detectPS4Firmware() {
+    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    var match = /PlayStation 4[\s/]+([0-9]+\.[0-9]{2})/i.exec(ua);
+    return match ? match[1] : null;
+  }
+  function readSavedFirmware() {
+    try { return window.localStorage ? window.localStorage.getItem(STORAGE_KEY) : null; }
+    catch (e) { return null; }
+  }
+  function saveFirmware(version) {
+    try {
+      if (window.localStorage && version) { window.localStorage.setItem(STORAGE_KEY, version); }
+    } catch (e) {}
+  }
   function createLink(label, href) {
     var a = document.createElement('a');
     a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = label + ' ↗';
     return a;
   }
-  function renderFirmwareDetail(version, target) {
+  function renderFirmwareDetail(version, target, noteText) {
     var info = firmwareInfo[version];
     if (!target || !info) { return; }
     var heading = document.createElement('div'); heading.className = 'selection-label'; heading.textContent = 'FIRMWARE ' + version;
@@ -36,8 +51,22 @@
     var links = document.createElement('div'); links.className = 'result-links';
     var i; for (i = 0; i < info.links.length; i += 1) { links.appendChild(createLink(info.links[i][0], info.links[i][1])); }
     target.innerHTML = '';
-    target.appendChild(heading); target.appendChild(title); target.appendChild(badge); target.appendChild(p); target.appendChild(links);
+    target.appendChild(heading);
+    if (noteText) {
+      var autoNote = document.createElement('div');
+      autoNote.className = 'detect-badge detect-badge-ok';
+      autoNote.textContent = noteText;
+      target.appendChild(autoNote);
+    }
+    target.appendChild(title); target.appendChild(badge); target.appendChild(p); target.appendChild(links);
   }
+  function registerServiceWorker() {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) { return; }
+    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') { return; }
+    var swPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../sw.js' : 'sw.js';
+    try { navigator.serviceWorker.register(swPath)['catch'](function () {}); } catch (e) {}
+  }
+
   ready(function () {
     var menu = document.querySelector('.menu-toggle');
     var nav = document.getElementById('primary-nav');
@@ -54,50 +83,47 @@
 
     var rows = document.querySelectorAll('[data-fw]');
     var detail = document.querySelector('[data-firmware-detail]');
-    var r; for (r = 0; r < rows.length; r += 1) {
+    var r;
+    function selectRow(row, noteText) {
+      var j; for (j = 0; j < rows.length; j += 1) { rows[j].classList.remove('selected'); }
+      row.classList.add('selected');
+      var fw = row.getAttribute('data-fw');
+      renderFirmwareDetail(fw, detail, noteText);
+    }
+    for (r = 0; r < rows.length; r += 1) {
       rows[r].addEventListener('click', function () {
-        var j; for (j = 0; j < rows.length; j += 1) { rows[j].classList.remove('selected'); }
-        this.classList.add('selected');
-        renderFirmwareDetail(this.getAttribute('data-fw'), detail);
+        saveFirmware(this.getAttribute('data-fw'));
+        selectRow(this, null);
       });
     }
     if (rows.length && detail) {
       var params = window.location.search || '';
       var match = /(?:\?|&)fw=([0-9.]+)/.exec(params);
-      if (match) {
+      var targetFw = match ? match[1] : null;
+      var note = null;
+      if (!targetFw) {
+        var detected = detectPS4Firmware();
+        if (detected && firmwareInfo[detected]) {
+          targetFw = detected;
+          note = 'Auto-detected from PS4 browser: ' + detected + ' (verify in System Information)';
+        } else {
+          var saved = readSavedFirmware();
+          if (saved && firmwareInfo[saved]) {
+            targetFw = saved;
+            note = 'Restored last selected firmware: ' + saved;
+          }
+        }
+      }
+      if (targetFw) {
         for (r = 0; r < rows.length; r += 1) {
-          if (rows[r].getAttribute('data-fw') === match[1]) { rows[r].click(); break; }
+          if (rows[r].getAttribute('data-fw') === targetFw) {
+            selectRow(rows[r], note);
+            break;
+          }
         }
       }
     }
 
-    var select = document.getElementById('host-firmware');
-    var result = document.querySelector('[data-host-result]');
-    if (select && result) {
-      var renderHost = function (version) {
-        var info = firmwareInfo[version];
-        result.innerHTML = '';
-        if (!info) {
-          var placeholder = document.createElement('div'); placeholder.className = 'result-placeholder';
-          var small = document.createElement('span'); small.textContent = 'PS4 / —';
-          var title = document.createElement('b'); title.textContent = 'Awaiting firmware selection';
-          var desc = document.createElement('p'); desc.textContent = 'Select a version to view method notes and trusted references.';
-          placeholder.appendChild(small); placeholder.appendChild(title); placeholder.appendChild(desc); result.appendChild(placeholder); return;
-        }
-        var wrap = document.createElement('div'); wrap.className = 'result-content';
-        var left = document.createElement('div'); var kicker = document.createElement('div'); kicker.className = 'result-kicker'; kicker.textContent = 'SELECTED FIRMWARE / ' + version;
-        var h = document.createElement('h3'); h.textContent = info.title;
-        var badge = document.createElement('span'); badge.className = 'result-status'; badge.textContent = info.status;
-        var p = document.createElement('p'); p.textContent = info.body;
-        left.appendChild(kicker); left.appendChild(h); left.appendChild(badge); left.appendChild(p);
-        var right = document.createElement('div'); right.className = 'result-links';
-        var label = document.createElement('div'); label.className = 'result-kicker'; label.textContent = 'TRUSTED DOCUMENTATION'; right.appendChild(label);
-        var k; for (k = 0; k < info.links.length; k += 1) { right.appendChild(createLink(info.links[k][0], info.links[k][1])); }
-        wrap.appendChild(left); wrap.appendChild(right); result.appendChild(wrap);
-      };
-      select.addEventListener('change', function () { renderHost(this.value); });
-      var query = /(?:\?|&)fw=([0-9.]+)/.exec(window.location.search || '');
-      if (query) { select.value = query[1]; renderHost(select.value); }
-    }
+    registerServiceWorker();
   });
 }());
