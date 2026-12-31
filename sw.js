@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var CACHE_NAME = 'anas-ps4-v1';
+  var CACHE_NAME = 'anas-ps4-v2';
   var CORE_ASSETS = [
     './',
     './index.html',

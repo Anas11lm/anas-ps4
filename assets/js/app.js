@@ -124,6 +124,54 @@
       }
     }
 
+    var homeCta = document.getElementById('home-fw-cta');
+    var homeCtaLabel = document.getElementById('home-fw-cta-label');
+    var homeStatus = document.getElementById('home-fw-status');
+    if (homeCta && homeCtaLabel) {
+      var homeDetected = detectPS4Firmware();
+      var homeSaved = readSavedFirmware();
+      if (homeDetected && firmwareInfo[homeDetected]) {
+        homeCta.setAttribute('href', 'pages/exploit-host.html?fw=' + homeDetected);
+        homeCtaLabel.textContent = 'Start Jailbreaking (' + homeDetected + ')';
+        if (homeStatus) {
+          homeStatus.className = 'home-fw-status is-detected';
+          homeStatus.innerHTML = '<span class="status-dot"></span><span>Auto-detected PS4 firmware ' + homeDetected + ' — ready to launch</span>';
+        }
+      } else if (homeDetected) {
+        homeCta.setAttribute('href', 'pages/exploit-host.html');
+        homeCtaLabel.textContent = 'Check Firmware Compatibility';
+        if (homeStatus) {
+          homeStatus.className = 'home-fw-status is-warn';
+          homeStatus.innerHTML = '<span class="status-dot"></span><span>Detected PS4 ' + homeDetected + ' (outside 11.00–14.00 list)</span>';
+        }
+      } else if (homeSaved && firmwareInfo[homeSaved]) {
+        homeCta.setAttribute('href', 'pages/exploit-host.html?fw=' + homeSaved);
+        homeCtaLabel.textContent = 'Start Jailbreaking (' + homeSaved + ')';
+        if (homeStatus) {
+          homeStatus.className = 'home-fw-status is-saved';
+          homeStatus.innerHTML = '<span class="status-dot"></span><span>Saved firmware ' + homeSaved + ' — tap to launch or change</span>';
+        }
+      }
+    }
+
+    var revealNodes = document.querySelectorAll('[data-reveal]');
+    if (revealNodes.length && typeof IntersectionObserver !== 'undefined') {
+      var j;
+      for (j = 0; j < revealNodes.length; j += 1) {
+        revealNodes[j].classList.add('reveal-ready');
+      }
+      var io = new IntersectionObserver(function (entries) {
+        var e;
+        for (e = 0; e < entries.length; e += 1) {
+          if (entries[e].isIntersecting) {
+            entries[e].target.classList.add('is-visible');
+            io.unobserve(entries[e].target);
+          }
+        }
+      }, { threshold: 0.12 });
+      for (j = 0; j < revealNodes.length; j += 1) { io.observe(revealNodes[j]); }
+    }
+
     registerServiceWorker();
   });
 }());
